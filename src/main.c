@@ -48,11 +48,11 @@ bool random_int(int* out) {
 
 #if TRANSPARENT_BG == 1
 __always_inline void put_pixel(void* output, size_t output_idx, uint8_t grayscale) {
-    *(uint8_t*)(output + output_idx * 4 + 3) = grayscale;
+    *(uint8_t*)((size_t)output + output_idx * 4 + 3) = grayscale;
 }
 #else // TRANSPARENT_BG == 1
 __always_inline void put_pixel(void* output, size_t output_idx, uint8_t grayscale) {
-    *(uint32_t*)(output + output_idx * 4) =
+    *(uint32_t*)((size_t)output + output_idx * 4) =
         grayscale | (grayscale << 16) | (grayscale << 8) | (0xff << 24);
 }
 #endif
@@ -74,10 +74,10 @@ void generate_frame(FT_GlyphSlot glyph, size_t idx, int seed) {
             double noise = pnoise2d((double)x * FREQ, (double)y * FREQ, PERSISTANCE, OCTAVES, seed);
 
             // Displacement coordinates.
-            int px = x + (SCALE * (noise / 2.)) - SCALE;
-            int py = y + (SCALE * (noise / 2.)) - SCALE;
+            unsigned int px = x + (SCALE * (noise / 2.)) - SCALE;
+            unsigned int py = y + (SCALE * (noise / 2.)) - SCALE;
 
-            if (px < 0 || py < 0 || px >= glyph->bitmap.width || py >= glyph->bitmap.rows) {
+            if (px >= glyph->bitmap.width || py >= glyph->bitmap.rows) {
                 // Placeholder for out-of-matrix displacement coordinates.
                 put_pixel(output_buf, output_idx, 0x00);
                 continue;
@@ -91,7 +91,7 @@ void generate_frame(FT_GlyphSlot glyph, size_t idx, int seed) {
     char path[256];
     snprintf(path, 256, "out/output-%zu.png", idx);
     if (!stbi_write_png(path, output_width, output_height, 4, output_buf, output_width * 4)) {
-        fprintf(stderr, "failed to write '%s'\n");
+        fprintf(stderr, "failed to write '%s'\n", path);
     }
 
     free(output_buf);
