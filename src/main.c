@@ -58,42 +58,39 @@ __always_inline void put_pixel(void* output, size_t output_idx, uint8_t grayscal
 #endif
 
 void generate_frame(FT_GlyphSlot glyph, size_t idx, int seed) {
-    size_t output_buf_size = glyph->bitmap.width * glyph->bitmap.rows * 4;
-    void* output_buf = malloc(glyph->bitmap.width * glyph->bitmap.rows * 4);
+    // Extend the output buffer to fit displaced output.
+    size_t output_width = SCALE * 2 + glyph->bitmap.width;
+    size_t output_height = SCALE * 2 + glyph->bitmap.rows;
+
+    size_t output_buf_size = output_width * output_height * 4;
+    void* output_buf = malloc(output_width * output_height * 4);
     memset(output_buf, 255, output_buf_size);
 
-    for (size_t y = 0; y < glyph->bitmap.rows; ++y) {
-        for (size_t x = 0; x < glyph->bitmap.width; ++x) {
-            size_t bitmap_idx = y * glyph->bitmap.width + x;
+    for (size_t y = 0; y < output_height; ++y) {
+        for (size_t x = 0; x < output_width; ++x) {
+            size_t output_idx = y * output_width + x;
 
             // noise :: [-1, 1].
             double noise = pnoise2d((double)x * FREQ, (double)y * FREQ, PERSISTANCE, OCTAVES, seed);
 
             // Displacement coordinates.
-            int px = x + (int)(SCALE * (noise - 0.5));
-            int py = y + (int)(SCALE * (noise - 0.5));
+            int px = x + (SCALE * (noise / 2.)) - SCALE;
+            int py = y + (SCALE * (noise / 2.)) - SCALE;
 
-            if (px >= glyph->bitmap.width || py >= glyph->bitmap.rows) {
+            if (px < 0 || py < 0 || px >= glyph->bitmap.width || py >= glyph->bitmap.rows) {
                 // Placeholder for out-of-matrix displacement coordinates.
-                put_pixel(output_buf, bitmap_idx, 0x00);
+                put_pixel(output_buf, output_idx, 0x00);
                 continue;
             }
 
             size_t pidx = py * glyph->bitmap.width + px;
-            put_pixel(output_buf, bitmap_idx, glyph->bitmap.buffer[pidx]);
+            put_pixel(output_buf, output_idx, glyph->bitmap.buffer[pidx]);
         }
     }
 
     char path[256];
     snprintf(path, 256, "out/output-%zu.png", idx);
-    if (!stbi_write_png(
-        path,
-        glyph->bitmap.width,
-        glyph->bitmap.rows,
-        4,
-        output_buf,
-        glyph->bitmap.width * 4
-    )) {
+    if (!stbi_write_png(path, output_width, output_height, 4, output_buf, output_width * 4)) {
         fprintf(stderr, "failed to write '%s'\n");
     }
 
